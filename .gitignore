@@ -1,0 +1,7 @@
+/cache/
+/src/
+/out/
+/ref/
+*.log
+*.zip
+__pycache__/

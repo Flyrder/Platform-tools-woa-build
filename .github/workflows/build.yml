@@ -1,0 +1,44 @@
+name: Windows ARM64
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up LLVM-MinGW and Rust
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $name = 'llvm-mingw-20261020-ucrt-aarch64'
+          $zip = "$env:RUNNER_TEMP/compiler.zip"
+          curl.exe -fsSL --retry 4 "https://github.com/mstorsjo/llvm-mingw/releases/download/20261020/$name.zip" -o $zip
+          if ((Get-FileHash $zip).Hash -ne '8f24fedd0b75c674c6c83dec2d76a7ac31a690120212843a17e465ef49854f69') {
+            throw 'LLVM-MinGW checksum mismatch'
+          }
+          tar -xf $zip -C $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP\$name\bin" >> $env:GITHUB_PATH
+          rustup target add aarch64-pc-windows-gnullvm
+      - name: Build from source and test native binaries
+        shell: pwsh
+        run: ./build.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: platform-tools-windows-arm64
+          path: |
+            out/platform-tools-windows-arm64.zip
+            out/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: source-archives
+          path: cache/*.tar.gz
+          compression-level: 0

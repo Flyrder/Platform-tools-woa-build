@@ -1,0 +1,38 @@
+# Android's Windows targets share the same sparse image implementation.
+add_library(sparse STATIC)
+add_sources(sparse core/libsparse backed_block.cpp output_file.cpp sparse.cpp sparse_crc32.cpp sparse_err.cpp sparse_read.cpp)
+target_include_directories(sparse PUBLIC src/core/libsparse/include)
+target_link_libraries(sparse PUBLIC android)
+
+# Use the pinned Android.bp source lists, with the Windows I/O override.
+add_library(ext STATIC)
+foreach(dir et uuid e2p blkid ext2fs support)
+  set(base src/e2fsprogs/lib/${dir})
+  file(READ ${base}/Android.bp bp)
+  string(REGEX MATCH "srcs: \\[[^]]+\\]" entries "${bp}")
+  string(REGEX MATCHALL "[a-zA-Z0-9_]+[.]c" files "${entries}")
+  list(REMOVE_ITEM files unix_io.c)
+  foreach(file IN LISTS files)
+    target_sources(ext PRIVATE ${base}/${file})
+  endforeach()
+  target_include_directories(ext PUBLIC ${base})
+endforeach()
+target_sources(ext PRIVATE src/e2fsprogs/lib/ext2fs/windows_io.c)
+target_include_directories(ext PUBLIC src/e2fsprogs/lib src/e2fsprogs/include/mingw)
+target_link_libraries(ext PUBLIC sparse)
+
+add_executable(mke2fs)
+add_sources(mke2fs e2fsprogs/misc mke2fs.c util.c mk_hugefiles.c default_profile.c create_inode.c create_inode_libarchive.c)
+target_include_directories(mke2fs PRIVATE src/e2fsprogs/e2fsck)
+target_link_libraries(mke2fs PRIVATE ext)
+configure_file(src/e2fsprogs/misc/mke2fs.conf.in platform-tools/mke2fs.conf COPYONLY)
+foreach(target make_f2fs make_f2fs_casefold)
+  add_executable(${target})
+  add_sources(${target} f2fs-tools lib/libf2fs.c lib/libf2fs_zoned.c lib/nls_utf8.c
+      mkfs/f2fs_format.c mkfs/f2fs_format_utils.c lib/libf2fs_io.c mkfs/f2fs_format_main.c)
+  target_include_directories(${target} PRIVATE src/f2fs-tools/fsck src/f2fs-tools/include src/f2fs-tools/mkfs)
+  target_compile_definitions(${target} PRIVATE F2FS_MAJOR_VERSION=1 F2FS_MINOR_VERSION=16
+      F2FS_TOOLS_DATE="2023-04-11" F2FS_TOOLS_VERSION="1.16.0" WITH_ANDROID ANDROID_WINDOWS_HOST WITH_BLKDISCARD)
+  target_link_libraries(${target} PRIVATE ext)
+endforeach()
+target_compile_definitions(make_f2fs_casefold PRIVATE CONF_CASEFOLD CONF_PROJID)
